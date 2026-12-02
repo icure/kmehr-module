@@ -10,7 +10,7 @@ imagePullSecrets:
 images:
     module:
         # Image configuration
-        repository: "docker.taktik.be/icure/icure-kmehr-module"  # Required: container image repository
+        repository: "europe-west1-docker.pkg.dev/taktik-icure/docker/icure-kmehr-module"  # Required: container image repository
         tag: ""  # Defaults to Chart.Version if not set
         replicaCount: 1
         # imagePullSecrets: []  # Optional: override global imagePullSecrets for this deployment

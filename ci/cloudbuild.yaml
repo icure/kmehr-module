@@ -42,24 +42,47 @@ steps:
       args: [ '-c', 'echo $$REPO_PASSWORD | docker login docker.taktik.be --username=$$REPO_USERNAME --password-stdin' ]
       secretEnv: [ 'REPO_USERNAME', 'REPO_PASSWORD' ]
 
+  -   name: 'gcr.io/cloud-builders/gcloud'
+      entrypoint: 'bash'
+      args: [ '-c', 'gcloud auth print-access-token > /workspace/.gar-token' ]
+
+  -   name: 'docker:24-git'
+      entrypoint: 'sh'
+      args: [ '-c', 'docker login europe-west1-docker.pkg.dev --username=oauth2accesstoken --password-stdin < /workspace/.gar-token && rm -f /workspace/.gar-token' ]
+
   -   name: 'docker:24-git'
       entrypoint: 'sh'
       args: ['-c', 'docker buildx create --name multiarch --driver docker-container --use']
 
+  # Fresh access token for the Maven publish to GAR, passed to the build as a BuildKit secret
+  -   name: 'gcr.io/cloud-builders/gcloud'
+      entrypoint: 'bash'
+      args: [ '-c', 'gcloud auth print-access-token > /workspace/.gar-token' ]
+
   -   name: 'docker:24-git'
       entrypoint: 'sh'
-      args: [ '-c', 'docker build --progress=plain -f build.Dockerfile --push -t "docker.taktik.be/icure/icure-kmehr-module:$(cat git.version)" --build-arg "repoUsername=$$REPO_USERNAME" --build-arg "repoPassword=$$REPO_PASSWORD" .' ]
+      args: [ '-c', 'DOCKER_BUILDKIT=1 docker build --progress=plain -f build.Dockerfile --push --secret id=gar_token,src=/workspace/.gar-token -t "europe-west1-docker.pkg.dev/taktik-icure/docker/icure-kmehr-module-build:$(cat git.version)" --build-arg "repoUsername=$$REPO_USERNAME" --build-arg "repoPassword=$$REPO_PASSWORD" . ; rc=$$?; rm -f /workspace/.gar-token; exit $$rc' ]
       secretEnv: [ 'REPO_USERNAME', 'REPO_PASSWORD' ]
 
   -   name: 'docker:24-git'
       entrypoint: 'sh'
-      args: [ '-c', 'docker build --builder multiarch --progress=plain -f package.Dockerfile --push --platform linux/amd64,linux/arm64 -t docker.taktik.be/icure/icure-kmehr-module:latest -t docker.taktik.be/icure/icure-kmehr-module:$(cat ./git.version) --build-arg "version=$(cat ./git.version)" .' ]
+      args: [ '-c', 'docker build --builder multiarch --progress=plain -f package.Dockerfile --push --platform linux/amd64,linux/arm64 -t europe-west1-docker.pkg.dev/taktik-icure/docker/icure-kmehr-module:latest -t europe-west1-docker.pkg.dev/taktik-icure/docker/icure-kmehr-module:$(cat ./git.version) --build-arg "version=$(cat ./git.version)" .' ]
+
+  # Fresh access token for the Helm OCI push (the one fetched before the image build may have expired)
+  -   name: 'gcr.io/cloud-builders/gcloud'
+      entrypoint: 'bash'
+      args: [ '-c', 'gcloud auth print-access-token > /workspace/.gar-token' ]
+
+  -   name: 'alpine/helm'
+      entrypoint: 'sh'
+      args: [ '-c', 'set -e; v=$(cat git.version) && helm package ./standalone/deployment/helm/kmehr-module --version $v --app-version $v -d . && helm registry login europe-west1-docker.pkg.dev --username=oauth2accesstoken --password-stdin < /workspace/.gar-token && rm -f /workspace/.gar-token && helm push ./kmehr-module-${v}.tgz oci://europe-west1-docker.pkg.dev/taktik-icure/helm' ]
 
   -   name: 'docker:24-git'
       entrypoint: 'sh'
       args: [ '-c', 'docker build -f update.Dockerfile --build-arg="version=$(cat ./git.version)" --build-arg="gitUser=$$GIT_USERNAME" --build-arg="gitPwd=$$GIT_PASSWORD" --build-arg="gpgKey=$$GIT_GPG_SIGNING_KEY" -t ci:test .' ]
       secretEnv: [ 'GIT_USERNAME', 'GIT_PASSWORD', 'GIT_GPG_SIGNING_KEY' ]
 
+serviceAccount: 'projects/taktik-dev/serviceAccounts/cloudbuild@taktik-dev.iam.gserviceaccount.com'
 availableSecrets:
   secretManager:
     - versionName: projects/taktik-dev/secrets/ci-repo-username/versions/1

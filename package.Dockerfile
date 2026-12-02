@@ -1,5 +1,5 @@
 ARG version
-FROM --platform=$BUILDPLATFORM docker.taktik.be/icure/icure-kmehr-module:$version as builder
+FROM --platform=$BUILDPLATFORM europe-west1-docker.pkg.dev/taktik-icure/docker/icure-kmehr-module-build:$version as builder
 
 FROM docker.taktik.be/ubuntu-jdk:21.0.13.1
 ARG version
